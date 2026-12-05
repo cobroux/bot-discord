@@ -137,6 +137,47 @@ Un fichier supprimé sur Discord reste sur le Drive, parce que `copy` ne supprim
 
 ---
 
+## 7. Déployer gratuitement (Oracle Cloud « Always Free »)
+
+**Pourquoi celui-là ?** Parmi les offres gratuites, c'est la seule qui donne un vrai serveur toujours allumé avec un **disque permanent** (200 Go) sans jamais s'endormir, ce dont SQLite et les fichiers ont besoin. Les limites sont à connaître :
+
+- Une **carte bancaire est demandée** pour vérifier ton identité (rien n'est débité tant que tu restes sur les ressources « Always Free »).
+- Oracle peut **récupérer une machine gratuite jugée inactive** (pendant 7 jours, CPU, réseau et mémoire tous sous 20 %). Un bot Discord est très peu actif, donc le risque existe. Si tu passes ton compte en « Pay As You Go », tu restes à 0 € dans les limites gratuites. Les retours de la communauté disent que la récupération ne s'applique alors plus, mais la documentation ne le garantit pas : garde une copie de `data/` (la section 6 est faite pour ça).
+- La création d'une machine ARM échoue parfois (« Out of capacity ») : réessaie plus tard ou prends une autre région.
+- Les autres offres sont moins adaptées : Render gratuit s'endort et n'a pas de disque, Railway n'offre qu'un crédit d'essai de 5 $, et Fly.io, Koyeb ou Discloud changent souvent leurs conditions (vérifie sur leur page de prix avant de t'y fier).
+- **Sans rien payer ni donner de carte :** un vieux PC ou un Raspberry Pi à la maison, avec la même procédure ci-dessous (en local, tu peux aussi utiliser simplement l'option A).
+
+### Étapes
+
+1. Crée un compte sur <https://www.oracle.com/cloud/free/> (carte bancaire et SMS demandés), en choisissant une région proche (ex. Paris ou Francfort).
+2. Console Oracle → **Compute → Instances → Create instance** : image **Ubuntu 24.04**, forme **VM.Standard.A1.Flex** (1 cœur et 6 Go suffisent, mention « Always Free-eligible »). Ajoute ta clé SSH publique et télécharge-la ou garde-la.
+3. Ouvre les ports **80** et **443** : dans le réseau de l'instance (VCN → Security List → Add Ingress Rules, source `0.0.0.0/0`, TCP, ports 80 et 443).
+4. Connecte-toi en SSH, puis installe Docker et ouvre aussi le pare-feu de la machine :
+   ```bash
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
+   sudo apt-get install -y iptables-persistent   # accepte d'enregistrer les règles
+   sudo usermod -aG docker $USER   # puis déconnecte-toi et reconnecte-toi
+   ```
+5. Prends un nom de domaine gratuit pointant vers l'IP publique de l'instance : par exemple sur <https://www.duckdns.org> (crée `monbot.duckdns.org` et colle l'IP). Le HTTPS est obligatoire pour claude.ai, et il est géré automatiquement par Caddy.
+6. Récupère le code et configure :
+   ```bash
+   git clone https://github.com/cobroux/bot-discord.git && cd bot-discord
+   cp .env.example .env && nano .env
+   ```
+   Dans `.env`, renseigne `DISCORD_TOKEN`, `CHANNEL_IDS`, `DOMAIN=monbot.duckdns.org`, et **`MCP_SECRET`** (génère-le avec `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`). Le secret fait partie de l'URL du connecteur : sans lui, personne ne peut lire ton archive. `MCP_TRANSPORT` est déjà réglé sur `http` par le Dockerfile.
+   Si le dépôt est privé, utilise un [token d'accès GitHub](https://github.com/settings/tokens) en lecture, ou copie les fichiers avec `scp`.
+7. Lance :
+   ```bash
+   docker compose up -d --build
+   docker compose logs -f bot     # tu dois voir « connecté en tant que Paf IA » puis le nombre de messages archivés
+   ```
+8. Ajoute le connecteur sur claude.ai (section 5, option C) avec l'URL `https://monbot.duckdns.org/TON_MCP_SECRET/mcp`.
+
+Mise à jour du code : `git pull && docker compose up -d --build`. Les données restent dans `data/`.
+
+---
+
 ## Sécurité et limites
 
 - Le bot est en **lecture seule** et ne lit que les salons listés dans `CHANNEL_IDS`.

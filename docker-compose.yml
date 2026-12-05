@@ -1,0 +1,20 @@
+# Lancer : docker compose up -d --build   (voir README, section « Déployer »)
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+  https:
+    # Reverse proxy : certificat HTTPS automatique pour DOMAIN (ex. monbot.duckdns.org)
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    command: caddy reverse-proxy --from ${DOMAIN} --to bot:8000
+    volumes:
+      - caddy:/data
+volumes:
+  caddy:
