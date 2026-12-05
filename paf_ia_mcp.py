@@ -15,9 +15,12 @@ import sys
 from pathlib import Path
 
 import discord
+from discord import app_commands
 from mcp.server.mcpserver import Image, MCPServer
 from dotenv import load_dotenv
 from pypdf import PdfReader
+
+import birthdays
 
 load_dotenv(Path(__file__).with_name(".env"))  # avant toute lecture de os.environ
 
@@ -127,6 +130,15 @@ class ArchiveBot(discord.Client):
         super().__init__(intents=intents)
         self.store = store
         self.channel_ids = channel_ids
+        self.tree = app_commands.CommandTree(self)  # commandes slash (anniversaires)
+        self.hooks = []  # fonctions async lancées au démarrage par les fonctions optionnelles
+
+    async def setup_hook(self):
+        for hook in self.hooks:
+            try:
+                await hook()
+            except discord.DiscordException as e:  # une option en panne ne doit pas arrêter l'archive
+                log.error("option désactivée (permissions du bot ?) : %s", e)
 
     async def save(self, msg: discord.Message):
         embeds = "\n".join(
@@ -303,6 +315,8 @@ async def main():
 
     store = Store(DATA_DIR / "archive.db")
     bot = ArchiveBot(store, channel_ids)
+    if birthday_channel := os.environ.get("BIRTHDAY_CHANNEL_ID"):
+        birthdays.setup(bot, int(birthday_channel), DATA_DIR / "birthdays.db")
     mcp = build_mcp(store)
 
     if os.environ.get("MCP_TRANSPORT", "stdio") == "stdio":

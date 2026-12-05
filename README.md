@@ -176,11 +176,33 @@ Un fichier supprimé sur Discord reste sur le Drive, parce que `copy` ne supprim
 
 Mise à jour du code : `git pull && docker compose up -d --build`. Les données restent dans `data/`.
 
+## 8. (Option) Anniversaires pour tout le serveur
+
+Le bot peut aussi souhaiter les anniversaires. Cette fonction est **indépendante de l'archive IA** : elle utilise une base séparée (`data/birthdays.db`), ne lit aucun message, et le serveur MCP n'y touche pas.
+
+- `/anniversaire ajouter jour mois [annee]` : chacun enregistre **son** anniversaire (l'année est facultative, elle sert à afficher l'âge).
+- `/anniversaire supprimer` : retire le sien.
+- `/anniversaire liste` : les 10 prochains anniversaires.
+- Chaque jour à **9h (heure de Paris)**, le bot poste « 🎂 Joyeux anniversaire @membre ! » dans le salon choisi. Un 29 février est fêté le 28 les années non bissextiles.
+
+### Activation (une seule fois)
+
+1. **Ré-invite le bot avec la portée « commandes slash »** (sans ça, Discord refuse d'enregistrer les commandes). Même lien qu'avant, avec `applications.commands` en plus (remplace `APPLICATION_ID`) :
+   ```
+   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot%20applications.commands&permissions=66560&guild_id=ID_DU_SERVEUR&disable_guild_select=true
+   ```
+   Les permissions du serveur ne changent pas : le bot reste en lecture seule partout.
+2. **Autorise le bot à écrire dans le salon des vœux, et seulement là** : clic droit sur le salon → Modifier le salon → Permissions → ajoute le bot → *Voir le salon* et **Envoyer des messages** (ni plus, ni moins).
+3. Copie l'ID de ce salon (mode développeur, voir étape 3) et ajoute-le dans `.env` : `BIRTHDAY_CHANNEL_ID=…`.
+4. Sur le serveur : `git pull && docker compose up -d --build`. Dans les logs, tu dois voir `anniversaires activés`.
+
+Les membres tapent `/` dans n'importe quel salon où le bot est visible pour voir les commandes. Limites : si le bot est arrêté à 9h pile, les vœux de la journée sont perdus ; les commandes s'appliquent au serveur du salon choisi uniquement.
+
 ---
 
 ## Sécurité et limites
 
-- Le bot est en **lecture seule** et ne lit que les salons listés dans `CHANNEL_IDS`.
+- Le bot est en **lecture seule** et n'archive que les salons listés dans `CHANNEL_IDS` (les anniversaires, section 8, n'écrivent que dans leur salon).
 - Le token et le secret restent dans `.env` (non versionné). Si le token fuite : portail développeur → Bot → **Reset Token**.
 - Les fichiers de plus de `MAX_FILE_MB` (25 Mo par défaut) sont référencés mais pas téléchargés.
 - Le texte est extrait des PDF « numériques ». Un PDF scanné (image) n'en contient pas : Claude ne pourra pas le lire par cette voie.

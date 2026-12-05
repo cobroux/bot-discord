@@ -58,3 +58,21 @@ async def main():
     print("OK")
 
 asyncio.run(main())
+
+# --- anniversaires (sans Discord) ---
+import datetime as dt, birthdays as b
+d = dt.date
+assert b.valid_date(31, 4, None, d(2026, 12, 5)) == "Cette date n'existe pas."
+assert b.valid_date(29, 2, None, d(2026, 12, 5)) is None          # 29 fév. accepté sans année
+assert b.valid_date(29, 2, 2023, d(2026, 12, 5)) == "Cette date n'existe pas."
+assert b.valid_date(1, 1, 2030, d(2026, 12, 5)) == "Cette année n'est pas valide."
+assert b.valid_date(14, 7, 1999, d(2026, 12, 5)) is None
+bs = b.BirthdayStore(Path(tempfile.mkdtemp()) / "b.db")
+bs.set(1, 14, 7, 1999); bs.set(2, 29, 2, None); bs.set(3, 5, 12, 2000); bs.set(1, 15, 7, 1999)  # 1 est écrasé
+assert len(bs.all()) == 3
+assert b.due_today(bs.all(), d(2026, 12, 5)) == [(3, 26)]
+assert b.due_today(bs.all(), d(2026, 2, 28)) == [(2, None)]       # 29 fév. fêté le 28 les années normales
+assert b.due_today(bs.all(), d(2028, 2, 29)) == [(2, None)] and b.due_today(bs.all(), d(2028, 2, 28)) == []
+assert [u for _, u in b.upcoming(bs.all(), d(2026, 12, 6))] == [2, 1, 3]  # 3 repasse à l'an prochain
+assert bs.remove(2) and not bs.remove(2)
+print("OK anniversaires")
