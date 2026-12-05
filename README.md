@@ -57,8 +57,8 @@ Ensuite, clic droit sur le salon 「🧠」ia-apprentissage → **Copier l'ident
 Il faut Python 3.11 ou plus récent.
 
 ```bash
-git clone https://github.com/cobroux/paf-ia-mcp.git
-cd paf-ia-mcp
+git clone https://github.com/cobroux/bot-discord.git
+cd bot-discord
 python -m venv .venv
 # Windows : .venv\Scripts\activate      macOS/Linux : source .venv/bin/activate
 pip install -r requirements.txt
