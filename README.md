@@ -159,7 +159,7 @@ Un fichier supprimé sur Discord reste sur le Drive, parce que `copy` ne supprim
    sudo apt-get install -y iptables-persistent   # accepte d'enregistrer les règles
    sudo usermod -aG docker $USER   # puis déconnecte-toi et reconnecte-toi
    ```
-5. Prends un nom de domaine gratuit pointant vers l'IP publique de l'instance : par exemple sur <https://www.duckdns.org> (crée `monbot.duckdns.org` et colle l'IP). Le HTTPS est obligatoire pour claude.ai, et il est géré automatiquement par Caddy.
+5. Il faut un nom de domaine pour le HTTPS (obligatoire pour claude.ai, géré automatiquement par Caddy). **Sans rien créer :** <https://sslip.io> résout `88-96-51-117.sslip.io` vers l'IP `88.96.51.117` (remplace par l'IP de ta machine, points → tirets). Tu peux aussi utiliser ton propre domaine, ou un nom gratuit sur <https://www.duckdns.org>.
 6. Récupère le code et configure :
    ```bash
    git clone https://github.com/cobroux/bot-discord.git && cd bot-discord
