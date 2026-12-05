@@ -117,6 +117,26 @@ Les fichiers à conserver sur le serveur sont dans `data/` : la base `archive.db
 
 ---
 
+## 6. (Option) Copier les ressources sur un Google Drive partagé
+
+Le bot range déjà chaque pièce jointe dans `data/files/`. Pour en envoyer une copie sur un Drive privé que vous partagez, le plus simple est **rclone**. Ce programme gratuit synchronise un dossier vers Google Drive, et il n'y a rien à coder.
+
+1. Installe rclone : <https://rclone.org/install/>.
+2. Lance `rclone config` → `n` (nouveau) → nom `gdrive` → type `drive` → laisse vide *client_id* et *client_secret* → scope `1` (accès complet). Une page Google s'ouvre : connecte-toi avec le compte qui possède le Drive.
+   Sur un serveur sans navigateur, réponds `n` à *auto config* et suis les instructions (`rclone authorize "drive"` sur ton PC).
+3. Dans Google Drive, crée un dossier `Paf IA` et partage-le avec tes potes.
+4. Copie les fichiers (ça ne réenvoie que les nouveaux) :
+   ```bash
+   rclone copy data/files "gdrive:Paf IA" --progress
+   ```
+5. Pour que ce soit automatique, lance la copie toutes les 10 minutes :
+   - Linux (crontab -e) : `*/10 * * * * cd /chemin/vers/paf-ia-mcp && rclone copy data/files "gdrive:Paf IA"`
+   - Windows : Planificateur de tâches → action `rclone` avec les arguments `copy C:\chemin\vers\paf-ia-mcp\data\files "gdrive:Paf IA"`
+
+Un fichier supprimé sur Discord reste sur le Drive, parce que `copy` ne supprime rien. Pourquoi pas un « compte de service » Google ? Avec un compte Gmail perso, ces comptes n'ont pas d'espace de stockage et ne peuvent pas déposer de fichiers dans ton Drive.
+
+---
+
 ## Sécurité et limites
 
 - Le bot est en **lecture seule** et ne lit que les salons listés dans `CHANNEL_IDS`.
