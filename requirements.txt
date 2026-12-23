@@ -3,3 +3,4 @@ mcp>=2.3,<3
 pypdf>=5
 python-dotenv>=1
 tzdata
+anthropic>=2,<3

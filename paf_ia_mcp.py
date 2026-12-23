@@ -20,6 +20,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from dotenv import load_dotenv
 from pypdf import PdfReader
 
+import assistant
 import birthdays
 
 load_dotenv(Path(__file__).with_name(".env"))  # avant toute lecture de os.environ
@@ -119,6 +120,34 @@ def extract_text(kind: str, data: bytes) -> str | None:
     return None
 
 
+def overview_of(store: Store) -> dict:
+    m = store.q("SELECT COUNT(*) n, MIN(created_at) first, MAX(created_at) last FROM messages")[0]
+    kinds = store.q("SELECT kind, COUNT(*) n FROM attachments GROUP BY kind")
+    return {"messages": m, "pieces_jointes": kinds}
+
+
+def search_archive(store: Store, query: str, limit: int = 20) -> list[dict]:
+    """Recherche FTS partagée par l'outil MCP et la commande /cherche."""
+    sql = ("SELECT ref, snippet(fts, 1, '**', '**', '…', 24) AS extrait FROM fts "
+           "WHERE fts MATCH ? ORDER BY rank LIMIT ?")
+    try:
+        hits = store.q(sql, (query, min(limit, 100)))
+    except sqlite3.OperationalError:  # syntaxe FTS invalide : on cherche les mots tels quels
+        words = " ".join(f'"{w}"' for w in query.replace('"', " ").split())
+        hits = store.q(sql, (words, min(limit, 100))) if words else []
+    out = []
+    for h in hits:
+        typ, ref_id = h["ref"].split(":")
+        if typ == "m":
+            m = store.q("SELECT id, author, created_at, url FROM messages WHERE id = ?", (int(ref_id),))
+            out.append({"type": "message", **(m[0] if m else {"id": ref_id}), "extrait": h["extrait"]})
+        else:
+            a = store.q("SELECT a.id, a.filename, a.kind, a.message_id, m.author, m.created_at, m.url FROM attachments a "
+                        "LEFT JOIN messages m ON m.id = a.message_id WHERE a.id = ?", (int(ref_id),))
+            out.append({"type": "piece_jointe", **(a[0] if a else {"id": ref_id}), "extrait": h["extrait"]})
+    return out
+
+
 # ---------------------------------------------------------------- bot Discord
 
 class ArchiveBot(discord.Client):
@@ -130,8 +159,9 @@ class ArchiveBot(discord.Client):
         super().__init__(intents=intents)
         self.store = store
         self.channel_ids = channel_ids
-        self.tree = app_commands.CommandTree(self)  # commandes slash (anniversaires)
+        self.tree = app_commands.CommandTree(self)  # commandes slash (anniversaires, assistant)
         self.hooks = []  # fonctions async lancées au démarrage par les fonctions optionnelles
+        self.message_hooks = []  # fonctions async appelées pour chaque nouveau message d'un salon archivé
 
     async def setup_hook(self):
         for hook in self.hooks:
@@ -183,6 +213,8 @@ class ArchiveBot(discord.Client):
     async def on_message(self, msg: discord.Message):
         if msg.channel.id in self.channel_ids:
             await self.save(msg)
+            for hook in self.message_hooks:
+                await hook(msg)
 
     async def on_raw_message_edit(self, payload: discord.RawMessageUpdateEvent):
         if payload.channel_id in self.channel_ids:
@@ -220,9 +252,7 @@ def build_mcp(store: Store) -> MCPServer:
     @mcp.tool()
     def overview() -> dict:
         """Résumé de l'archive : nombre de messages et de pièces jointes, première et dernière date."""
-        m = store.q("SELECT COUNT(*) n, MIN(created_at) first, MAX(created_at) last FROM messages")[0]
-        kinds = store.q("SELECT kind, COUNT(*) n FROM attachments GROUP BY kind")
-        return {"messages": m, "pieces_jointes": kinds}
+        return overview_of(store)
 
     @mcp.tool()
     def list_messages(limit: int = 50, before: str | None = None, after: str | None = None, author: str | None = None) -> list[dict]:
@@ -245,24 +275,7 @@ def build_mcp(store: Store) -> MCPServer:
     def search(query: str, limit: int = 20) -> list[dict]:
         """Recherche plein texte dans les messages ET le contenu des pièces jointes (PDF, texte, code).
         Accepte plusieurs mots, "expression exacte", OR, préfixe*."""
-        sql = ("SELECT ref, snippet(fts, 1, '**', '**', '…', 24) AS extrait FROM fts "
-               "WHERE fts MATCH ? ORDER BY rank LIMIT ?")
-        try:
-            hits = store.q(sql, (query, min(limit, 100)))
-        except sqlite3.OperationalError:  # syntaxe FTS invalide : on cherche les mots tels quels
-            words = " ".join(f'"{w}"' for w in query.replace('"', " ").split())
-            hits = store.q(sql, (words, min(limit, 100))) if words else []
-        out = []
-        for h in hits:
-            typ, ref_id = h["ref"].split(":")
-            if typ == "m":
-                m = store.q("SELECT id, author, created_at, url FROM messages WHERE id = ?", (int(ref_id),))
-                out.append({"type": "message", **(m[0] if m else {"id": ref_id}), "extrait": h["extrait"]})
-            else:
-                a = store.q("SELECT a.id, a.filename, a.kind, a.message_id, m.author, m.created_at, m.url FROM attachments a "
-                            "LEFT JOIN messages m ON m.id = a.message_id WHERE a.id = ?", (int(ref_id),))
-                out.append({"type": "piece_jointe", **(a[0] if a else {"id": ref_id}), "extrait": h["extrait"]})
-        return ids_as_str(out)
+        return ids_as_str(search_archive(store, query, limit))
 
     @mcp.tool()
     def get_message(message_id: str) -> dict:
@@ -315,6 +328,7 @@ async def main():
 
     store = Store(DATA_DIR / "archive.db")
     bot = ArchiveBot(store, channel_ids)
+    assistant.setup(bot, store, search_archive, overview_of)
     if birthday_channel := os.environ.get("BIRTHDAY_CHANNEL_ID"):
         birthdays.setup(bot, int(birthday_channel), DATA_DIR / "birthdays.db")
     mcp = build_mcp(store)
