@@ -4,7 +4,7 @@ Ce projet donne à Claude l'accès au salon **「🧠」ia-apprentissage** du se
 
 Un seul programme Python fait deux choses :
 
-1. **Un bot Discord en lecture seule** : il archive l'historique du salon puis chaque nouveau message (et les modifications et suppressions) dans une base SQLite. Il télécharge aussi les pièces jointes dans `data/files/`, parce que les liens de Discord expirent.
+1. **Un bot Discord** : il archive l'historique du salon puis chaque nouveau message (et les modifications et suppressions) dans une base SQLite. Il télécharge aussi les pièces jointes dans `data/files/`, parce que les liens de Discord expirent. Il répond aussi aux membres dans le salon (section 9).
 2. **Un serveur MCP** : Claude s'y branche et dispose de ces outils :
 
 | Outil | Ce qu'il fait |
@@ -198,11 +198,33 @@ Le bot peut aussi souhaiter les anniversaires. Cette fonction est **indépendant
 
 Les membres tapent `/` dans n'importe quel salon où le bot est visible pour voir les commandes. Limites : si le bot est arrêté à 9h pile, les vœux de la journée sont perdus ; les commandes s'appliquent au serveur du salon choisi uniquement.
 
+## 9. Le bot répond dans ia-apprentissage
+
+Dans les salons de `CHANNEL_IDS` (et seulement là, pour ne rien montrer de l'archive privée ailleurs) :
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `/cherche recherche` | Cherche dans les messages et le contenu des PDF/fichiers, avec les liens vers les messages (visible par tout le salon) |
+| `/derniers [nombre]` | Les derniers messages archivés (visible par toi seul) |
+| `/stats` | Nombre de messages et de pièces jointes archivés (visible par toi seul) |
+| `/question texte` | Claude répond en s'appuyant sur l'archive du salon * |
+| `@Paf IA ta question` | Pareil, en mentionnant le bot dans un message * |
+
+\* Seulement si `ANTHROPIC_API_KEY` est rempli dans `.env` ; sinon le bot rappelle la liste des commandes. Clé à créer sur <https://platform.claude.com> → **API Keys**. Chaque question est facturée sur ce compte (en général quelques centimes) : mets une limite de dépense mensuelle dans la console. Le modèle se change avec `CLAUDE_MODEL`.
+
+### Activation (une seule fois)
+
+1. Si ce n'est pas déjà fait pour les anniversaires, ré-invite le bot avec `applications.commands` (lien de la section 8, étape 1).
+2. Dans le salon ia-apprentissage → Modifier le salon → Permissions → le bot → coche **Envoyer des messages** (nécessaire pour répondre aux mentions ; les commandes slash marchent sans).
+3. Facultatif : ajoute `ANTHROPIC_API_KEY=…` dans `.env`.
+4. Sur le serveur : `git pull && docker compose up -d --build`. Dans les logs, tu dois voir `assistant activé`.
+
 ---
 
 ## Sécurité et limites
 
-- Le bot est en **lecture seule** et n'archive que les salons listés dans `CHANNEL_IDS` (les anniversaires, section 8, n'écrivent que dans leur salon).
+- Le bot n'archive que les salons listés dans `CHANNEL_IDS`. Il n'écrit que là où tu lui donnes *Envoyer des messages* (sections 8 et 9) et ne peut rien modifier ni supprimer.
+- Les réponses de Claude ne mentionnent personne (pas de @everyone possible) et ne s'affichent que dans les salons archivés.
 - Le token et le secret restent dans `.env` (non versionné). Si le token fuite : portail développeur → Bot → **Reset Token**.
 - Les fichiers de plus de `MAX_FILE_MB` (25 Mo par défaut) sont référencés mais pas téléchargés.
 - Le texte est extrait des PDF « numériques ». Un PDF scanné (image) n'en contient pas : Claude ne pourra pas le lire par cette voie.

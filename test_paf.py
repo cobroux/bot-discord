@@ -53,6 +53,25 @@ async def main():
     assert r.content[0].type == "image", r
     r = text_of(await mcp.call_tool("list_messages", {"limit": 5}))
     assert "cours.pdf" in r and str(big) in r, r
+    # assistant Discord (sans connexion)
+    import assistant
+    assert p.search_archive(store, "transformers")[0]["filename"] == "cours.pdf"
+    seen = {}
+    class FakeMessages:
+        async def create(self, **kw):
+            seen.update(kw)
+            B = type("B", (), {})
+            th, tx, r = B(), B(), B()
+            th.type, tx.type, tx.text = "thinking", "text", "Réponse test"
+            r.stop_reason, r.content = "end_turn", [th, tx]
+            return r
+    fake = type("C", (), {"beta": type("Beta", (), {"messages": FakeMessages()})()})()
+    bot = p.ArchiveBot(store, {1})
+    cmds = assistant.setup(bot, store, p.search_archive, p.overview_of, claude=fake)
+    assert {c.name for c in cmds} == {"cherche", "derniers", "stats", "question"} and bot.hooks and bot.message_hooks
+    assert await assistant.ask_claude(fake, store, p.search_archive, "c'est quoi les transformers ?", "Enzo") == "Réponse test"
+    assert "cours.pdf" in seen["messages"][0]["content"], seen  # l'extrait du PDF est donné à Claude
+    assert assistant.chunks("a" * 4500) == ["a" * 2000, "a" * 2000, "a" * 500]
     store.delete_message(big)
     assert text_of(await mcp.call_tool("search", {"query": "transformers"})).strip() in ("", "[]"), "suppression"
     print("OK")
